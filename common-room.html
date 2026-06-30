@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Common Room — a conversation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Afacad:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --orange:#FF8D03;
+    --ink:#231F20;
+    --blue:#3E7AFF;
+    --pink:#FC7AC8;
+    --box:#1c1830;
+    --box-edge:#3a3357;
+    --cream:#f7eede;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Afacad',system-ui,sans-serif;
+    background:#15121f;
+    color:#fff;
+    min-height:100vh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:16px;
+    overflow:hidden;
+  }
+  .frame{
+    width:100%;max-width:680px;
+    display:flex;flex-direction:column;gap:0;
+    border-radius:14px;overflow:hidden;
+    box-shadow:0 30px 60px -30px rgba(0,0,0,.8);
+    image-rendering:pixelated;
+  }
+
+  /* ----- SCENE ----- */
+  .scene{
+    position:relative;
+    width:100%;
+    aspect-ratio:16/9;
+    background:linear-gradient(180deg,#3a4a6b 0%,#566a8f 45%,#7d6a8a 100%);
+    overflow:hidden;
+    image-rendering:pixelated;
+  }
+  canvas#bg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;}
+
+  /* characters drawn as layered pixel blocks via canvas too */
+  canvas#chars{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;}
+
+  .vignette{position:absolute;inset:0;pointer-events:none;
+    box-shadow:inset 0 0 120px rgba(10,8,20,.55);}
+
+  /* ----- DIALOGUE ----- */
+  .dialogue{
+    background:var(--box);
+    border-top:4px solid var(--orange);
+    padding:18px 18px 20px;
+    min-height:190px;
+    display:flex;flex-direction:column;
+  }
+  .speaker{
+    font-family:'Press Start 2P',monospace;
+    font-size:11px;color:var(--orange);
+    margin-bottom:12px;letter-spacing:.5px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .speaker.megan{color:var(--pink);}
+  .speaker.you{color:var(--blue);}
+  .line{
+    font-size:19px;line-height:1.5;color:var(--cream);
+    min-height:56px;flex:1;
+  }
+  .cursor{display:inline-block;width:9px;height:18px;background:var(--cream);
+    margin-left:2px;vertical-align:-3px;animation:blink 1s steps(1) infinite;}
+  @keyframes blink{50%{opacity:0}}
+
+  .prompt{
+    font-family:'Press Start 2P',monospace;font-size:9px;
+    color:#8a82a8;margin-top:10px;text-align:right;
+    animation:nudge 1.4s ease-in-out infinite;
+  }
+  @keyframes nudge{50%{transform:translateX(4px)}}
+
+  /* ----- CHOICES ----- */
+  .choices{
+    background:#221d36;
+    padding:14px;
+    display:flex;flex-direction:column;gap:9px;
+  }
+  button.opt{
+    font-family:'Afacad',sans-serif;font-size:17px;text-align:left;
+    background:#2c2745;color:#fff;
+    border:2px solid #3a3357;border-radius:9px;
+    padding:13px 15px;cursor:pointer;
+    transition:border-color .15s,background .15s,transform .1s;
+  }
+  button.opt:hover{border-color:var(--orange);background:#332c52;}
+  button.opt:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
+  button.opt:active{transform:translateY(1px);}
+  button.opt .k{
+    font-family:'Press Start 2P',monospace;font-size:9px;color:var(--orange);
+    margin-right:10px;
+  }
+
+  .end-note{
+    background:#221d36;padding:18px 16px;
+  }
+  .end-note .card{
+    background:#2c2745;border-left:4px solid var(--orange);
+    border-radius:8px;padding:15px 16px;font-size:16px;color:var(--cream);line-height:1.5;
+  }
+  .end-note .card b{color:#fff;}
+  .replay{
+    margin-top:12px;font-family:'Press Start 2P',monospace;font-size:10px;
+    background:var(--orange);color:#1c1830;border:none;border-radius:8px;
+    padding:13px 16px;cursor:pointer;
+  }
+  .replay:hover{filter:brightness(1.08);}
+  .replay:focus-visible{outline:3px solid var(--blue);outline-offset:2px;}
+
+  .credit{font-family:'Press Start 2P',monospace;font-size:8px;color:#5a5475;
+    text-align:center;margin-top:14px;letter-spacing:1px;}
+
+  @media(max-width:480px){
+    .line{font-size:17px;}
+    button.opt{font-size:16px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;}
+  }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div class="scene">
+      <canvas id="bg" width="320" height="180"></canvas>
+      <canvas id="chars" width="320" height="180"></canvas>
+      <div class="vignette"></div>
+    </div>
+
+    <div class="dialogue">
+      <div class="speaker" id="speaker">COMMON ROOM</div>
+      <div class="line" id="line"></div>
+      <div class="prompt" id="prompt" style="visibility:hidden">tap to continue ▸</div>
+    </div>
+
+    <div class="choices" id="choices" style="display:none"></div>
+    <div class="end-note" id="endNote" style="display:none"></div>
+  </div>
+  <div class="credit">PROTOTYPE · PROMO CYMRU</div>
+
+<script>
+/* =========================================================
+   "Common Room" — Coffee Talk-style conversation prototype.
+   You play a friend who notices Megan seems low. You choose
+   what to ask; she opens up depending on how gently you go.
+   Pixel art is drawn in canvas as a stand-in for commissioned
+   sprite art. Story is illustrative — real story comes from
+   co-design with young carers.
+========================================================= */
+
+/* ---------- PIXEL SCENE ---------- */
+const bg = document.getElementById('bg').getContext('2d');
+const ch = document.getElementById('chars').getContext('2d');
+bg.imageSmoothingEnabled = false;
+ch.imageSmoothingEnabled = false;
+
+function px(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+
+/* static common-room background */
+function drawBG(){
+  // wall
+  px(bg,0,0,320,120,'#5b6a86');
+  px(bg,0,0,320,120,'#5b6a86');
+  // wall gradient bands
+  px(bg,0,0,320,40,'#52608a');
+  // window
+  px(bg,24,22,90,56,'#2c3550');
+  px(bg,28,26,82,48,'#8fb9d6');      // sky in window
+  px(bg,28,52,82,22,'#9cc6a0');      // grass/yard
+  px(bg,66,26,4,48,'#2c3550');       // window divider V
+  px(bg,28,49,82,3,'#2c3550');       // window divider H
+  // poster (ProMo-ish star poster)
+  px(bg,150,20,46,58,'#f7eede');
+  px(bg,150,20,46,10,'#FF8D03');
+  // little star on poster
+  star(bg,173,52,7,'#FF8D03');
+  // noticeboard
+  px(bg,224,18,72,52,'#caa46b');
+  px(bg,228,22,20,14,'#fff');
+  px(bg,252,22,20,14,'#FC7AC8');
+  px(bg,228,40,20,14,'#3E7AFF');
+  px(bg,252,40,20,26,'#fff');
+  // floor
+  px(bg,0,120,320,60,'#6b5644');
+  px(bg,0,120,320,6,'#7d6650');
+  // sofa the two sit on
+  px(bg,28,118,264,46,'#3f7d6e');   // back
+  px(bg,24,140,272,30,'#356b5f');   // seat
+  px(bg,24,134,272,8,'#4a8d7d');    // top edge highlight
+  // small table front
+  px(bg,128,150,64,18,'#5a463a');
+  px(bg,128,148,64,4,'#6e5848');
+  // two mugs
+  px(bg,140,142,12,9,'#f7eede'); px(bg,140,142,12,3,'#FF8D03');
+  px(bg,170,142,12,9,'#f7eede'); px(bg,170,142,12,3,'#FC7AC8');
+}
+function star(c,cx,cy,r,col){
+  c.fillStyle=col;
+  c.fillRect(cx-1,cy-r,2,r*2);
+  c.fillRect(cx-r,cy-1,r*2,2);
+  c.fillRect(cx-2,cy-2,4,4);
+}
+
+/* ---------- CHARACTERS ---------- */
+// Player (left), Megan (right). Drawn as simple pixel figures.
+// Megan's posture/expression changes with mood.
+let frame = 0;
+let meganMood = 'low'; // low -> guarded -> opening -> warm
+
+function drawChars(){
+  ch.clearRect(0,0,320,180);
+  const bob = Math.sin(frame/22)*1;       // gentle idle
+  const bobM = Math.sin((frame+30)/26)*1;
+
+  /* ---- PLAYER (you), left ---- */
+  const py = 92 + bob;
+  // body
+  px(ch,70,py+24,40,40,'#3E7AFF');
+  px(ch,70,py+24,40,6,'#5a8cff');
+  // head
+  px(ch,78,py,24,26,'#e8b48c');
+  // hair
+  px(ch,76,py-4,28,12,'#3a2a1c');
+  px(ch,76,py+2,4,12,'#3a2a1c');
+  px(ch,100,py+2,4,12,'#3a2a1c');
+  // eyes (looking toward Megan = right)
+  px(ch,90,py+12,3,3,'#231f20');
+  px(ch,97,py+12,3,3,'#231f20');
+
+  /* ---- MEGAN, right ---- */
+  // posture: when low, she sits lower / shoulders up
+  const slump = (meganMood==='low')?6:(meganMood==='guarded')?4:(meganMood==='opening')?2:0;
+  const my = 92 + bobM + slump;
+  // body
+  px(ch,212,my+24,40,40,'#FC7AC8');
+  px(ch,212,my+24,40,6,'#ff96d6');
+  // arms hugging knees when low
+  if(meganMood==='low'||meganMood==='guarded'){
+    px(ch,208,my+34,8,26,'#FC7AC8');
+    px(ch,248,my+34,8,26,'#FC7AC8');
+  }
+  // head (tilts down when low)
+  const headDrop = (meganMood==='low')?6:(meganMood==='guarded')?3:0;
+  px(ch,220,my+headDrop,24,26,'#f0c49c');
+  // hair
+  px(ch,217,my-4+headDrop,30,16,'#5a3a22');
+  px(ch,217,my+2+headDrop,4,16,'#5a3a22');
+  px(ch,243,my+2+headDrop,4,16,'#5a3a22');
+  // eyes: looking down when low, up/toward you when warmer
+  const eyeY = my+12+headDrop;
+  if(meganMood==='low'){
+    px(ch,226,eyeY,3,2,'#231f20'); // half-lidded
+    px(ch,233,eyeY,3,2,'#231f20');
+  } else {
+    const look = (meganMood==='warm')?-2:0; // glance toward you
+    px(ch,226+look,eyeY,3,3,'#231f20');
+    px(ch,233+look,eyeY,3,3,'#231f20');
+  }
+  // mouth
+  if(meganMood==='warm'){ px(ch,228,my+20+headDrop,8,2,'#b5546a'); px(ch,227,my+19+headDrop,2,2,'#b5546a'); px(ch,235,my+19+headDrop,2,2,'#b5546a'); }
+  else if(meganMood==='opening'){ px(ch,229,my+20+headDrop,6,2,'#b5546a'); }
+  else { px(ch,229,my+21+headDrop,6,2,'#8a4a55'); } // flat/down
+
+  // a small thought weight over Megan when low (floating dim cloud)
+  if(meganMood==='low'){
+    px(ch,224,my-16,20,8,'rgba(40,35,60,.5)');
+    px(ch,228,my-20,12,6,'rgba(40,35,60,.4)');
+  }
+}
+
+function loop(){ frame++; drawChars(); requestAnimationFrame(loop); }
+drawBG();
+loop();
+
+/* ---------- DIALOGUE ENGINE ---------- */
+const speakerEl = document.getElementById('speaker');
+const lineEl = document.getElementById('line');
+const promptEl = document.getElementById('prompt');
+const choicesEl = document.getElementById('choices');
+const endEl = document.getElementById('endNote');
+
+let typing=false, queue=[], onDone=null, fullText='';
+
+function say(who, text, after){
+  choicesEl.style.display='none';
+  endEl.style.display='none';
+  speakerEl.className = 'speaker ' + (who==='Megan'?'megan':who==='You'?'you':'');
+  speakerEl.textContent = who==='Megan'?'MEGAN':who==='You'?'YOU':'COMMON ROOM';
+  fullText=text; onDone=after;
+  typing=true; promptEl.style.visibility='hidden';
+  let i=0; lineEl.innerHTML='';
+  clearInterval(window._typer);
+  window._typer=setInterval(()=>{
+    if(i<=text.length){
+      lineEl.innerHTML = text.slice(0,i) + '<span class="cursor"></span>';
+      i++;
+    } else {
+      clearInterval(window._typer);
+      lineEl.innerHTML = text;
+      typing=false;
+      promptEl.style.visibility = after?'visible':'hidden';
+      if(!after && pendingChoices) showChoices(pendingChoices);
+    }
+  },22);
+}
+
+// click to skip typing or advance
+document.querySelector('.dialogue').addEventListener('click',()=>{
+  if(typing){ clearInterval(window._typer); lineEl.innerHTML=fullText; typing=false;
+    promptEl.style.visibility = onDone?'visible':'hidden';
+    if(!onDone && pendingChoices) showChoices(pendingChoices); return; }
+  if(onDone){ const f=onDone; onDone=null; promptEl.style.visibility='hidden'; f(); }
+});
+
+let pendingChoices=null;
+function showChoices(list){
+  pendingChoices=null;
+  choicesEl.innerHTML='';
+  list.forEach((c,i)=>{
+    const b=document.createElement('button');
+    b.className='opt';
+    b.innerHTML=`<span class="k">${i+1}</span>${c.label}`;
+    b.onclick=()=>{ choicesEl.style.display='none'; c.go(); };
+    choicesEl.appendChild(b);
+  });
+  choicesEl.style.display='flex';
+}
+
+/* ---------- THE CONVERSATION ---------- */
+const asked = {};
+
+function opener(){
+  meganMood='low';
+  say('Megan',"Oh — hiya. Sorry, miles away. You alright?", null);
+  pendingChoices = [
+    { label:"\u201cYou don't seem alright, to be honest. What's up?\u201d", go:()=>q_whatsup('direct') },
+    { label:"\u201cYou look shattered. Late night?\u201d", go:()=>q_tired() },
+    { label:"\u201cNothing. Just saw you over here on your own.\u201d", go:()=>q_gentle() }
+  ];
+}
+
+function q_tired(){
+  meganMood='guarded';
+  say('Megan',"Ha. Something like that. I was up with my mam — she had a bad night.", ()=>{
+    say('You',"Is she poorly?", ()=>menu());
+  });
+}
+
+function q_gentle(){
+  meganMood='guarded';
+  say('Megan',"...Yeah. I'm okay. I just didn't fancy the noise today.", ()=>{
+    say('Megan',"It's nice over here. Quiet.", ()=>menu());
+  });
+}
+
+function q_whatsup(){
+  meganMood='guarded';
+  say('Megan',"Nothing, honest. I'm just tired. It's fine.", ()=>{
+    say('You',"...You always say it's fine.", ()=>{
+      say('Megan',"Because it usually has to be.", ()=>menu());
+    });
+  });
+}
+
+/* central question menu — unlocks more as you ask */
+function menu(){
+  const opts=[];
+  if(!asked.home) opts.push({label:"\u201cWhat's going on at home?\u201d", go:()=>a_home()});
+  if(!asked.sleep) opts.push({label:"\u201cAre you getting any sleep?\u201d", go:()=>a_sleep()});
+  if(asked.home && !asked.school) opts.push({label:"\u201cDoes school know any of this?\u201d", go:()=>a_school()});
+  if(asked.home && !asked.help) opts.push({label:"\u201cWhat would actually help right now?\u201d", go:()=>a_help()});
+  if(asked.home && (asked.sleep||asked.school)) opts.push({label:"Just sit with her for a bit", go:()=>ending_warm()});
+  if(opts.length===0) opts.push({label:"Just sit with her for a bit", go:()=>ending_warm()});
+  showChoices(opts);
+}
+
+function a_home(){
+  asked.home=true; meganMood='opening';
+  say('Megan',"My mam's not well. Has been for a couple of years now. MS.", ()=>{
+    say('Megan',"So it's... me, mostly. Getting her up, her tablets, my little brother sorted for school.", ()=>{
+      say('You',"That's a lot. Before you've even got here.", ()=>{
+        say('Megan',"I don't really think about it like that. It's just Tuesday.", ()=>menu());
+      });
+    });
+  });
+}
+
+function a_sleep(){
+  asked.sleep=true; if(meganMood==='low')meganMood='guarded';
+  say('Megan',"Not loads. I keep one ear out for her. You sort of half-sleep.", ()=>{
+    say('Megan',"Then you come in and everyone's going on about telly and you're just... not in the same world.", ()=>menu());
+  });
+}
+
+function a_school(){
+  asked.school=true; meganMood='opening';
+  say('Megan',"No. And don't say anything, yeah? I don't want to be 'the girl with the sick mam.'", ()=>{
+    say('You',"I won't. But there's people whose actual job is this stuff. You're allowed help.", ()=>{
+      say('Megan',"Maybe. I just don't want a fuss.", ()=>menu());
+    });
+  });
+}
+
+function a_help(){
+  asked.help=true; meganMood='opening';
+  say('Megan',"Honestly? This. Someone asking me instead of about me.", ()=>{
+    say('Megan',"And maybe not having to explain the whole thing every time.", ()=>menu());
+  });
+}
+
+function ending_warm(){
+  meganMood='warm';
+  say('Megan',"...Thanks. For not making it weird.", ()=>{
+    say('Megan',"I don't really tell people. But that helped, actually.", ()=>{
+      say('You',"Same time tomorrow? I'll bring the good biscuits.", ()=>{
+        say('Megan',"Deal.", ()=>showEnd());
+      });
+    });
+  });
+}
+
+function showEnd(){
+  speakerEl.className='speaker';
+  speakerEl.textContent='END OF SCENE';
+  lineEl.innerHTML='';
+  promptEl.style.visibility='hidden';
+  choicesEl.style.display='none';
+
+  const depth = Object.keys(asked).length;
+  let msg;
+  if(depth>=3){
+    msg=`<b>You listened well.</b> You didn't fix anything — you couldn't, and Megan wasn't asking you to. You just made it safe for her to be seen. That's often the first thing that lets real support reach a young carer.`;
+  } else {
+    msg=`<b>Megan let you in a little.</b> Notice how carefully she guards it, and how much she just wanted to be asked about, not treated as a problem. Sometimes a friend noticing is where everything else starts.`;
+  }
+
+  endEl.innerHTML = `<div class="card">${msg}</div>
+    <button class="replay" id="replay">▸ Talk to Megan again</button>`;
+  endEl.style.display='block';
+  document.getElementById('replay').onclick=()=>{
+    for(const k in asked) delete asked[k];
+    opener();
+  };
+}
+
+/* start */
+say('You',"Hey, Megan. This seat taken?", ()=>opener());
+</script>
+</body>
+</html>
